@@ -31,6 +31,8 @@ EPG_INTERVAL_HOURS = max(0.25, float(os.environ.get("EPG_INTERVAL_HOURS", "4")))
 CHANNELS_DAILY_HOUR = int(os.environ.get("CHANNELS_DAILY_HOUR", "8"))
 EPG_URL = os.environ.get("EPG_URL", "").strip()
 RUN_ON_START = os.environ.get("RUN_ON_START", "1") == "1"
+EXTRA_OUTPUT_DIR = os.environ.get("EXTRA_OUTPUT_DIR", "").strip()
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
 
 WORK_DIR = os.environ.get("WORK_DIR", "/tmp/gx-work")
 CACHE_DIR = os.path.join(OUTPUT_DIR, ".cache")
@@ -110,6 +112,29 @@ def atomic_publish(src, dst_name):
             except OSError:
                 pass
         raise
+
+    # 可选：同步一份到 HTTP 静态目录（如 8899 子目录），固定文件名覆盖，只保留最新一份
+    if EXTRA_OUTPUT_DIR:
+        try:
+            os.makedirs(EXTRA_OUTPUT_DIR, exist_ok=True)
+            extra_dst = os.path.join(EXTRA_OUTPUT_DIR, dst_name)
+            tmp2 = extra_dst + ".tmp"
+            try:
+                shutil.copy2(dst, tmp2)
+                os.chmod(tmp2, 0o644)
+                os.replace(tmp2, extra_dst)
+            except Exception:
+                if os.path.exists(tmp2):
+                    try:
+                        os.remove(tmp2)
+                    except OSError:
+                        pass
+                raise
+            log.info("已同步到 HTTP 目录（容器内）: %s", extra_dst)
+            if PUBLIC_BASE_URL:
+                log.info("播放器订阅链接（HTTP）: %s/%s", PUBLIC_BASE_URL, dst_name)
+        except Exception as exc:
+            log.warning("同步到 EXTRA_OUTPUT_DIR 失败（不影响主输出文件）: %s", exc)
     return dst
 
 
