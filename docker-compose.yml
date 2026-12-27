@@ -1,0 +1,16 @@
+services:
+  gx-iptv:
+    image: ghcr.io/viciy2023/gx-iptv:latest
+    container_name: gx-iptv
+    restart: unless-stopped
+    environment:
+      # 宿主机完整输出路径（容器内挂载到 /data）
+      HOST_OUTPUT_DIR: /mnt/docker-data/gx-iptv
+      # 每 4 小时刷新一次 EPG
+      EPG_INTERVAL_HOURS: "4"
+      # 每天北京时间 08:00 更新频道表 + 历史回看
+      CHANNELS_DAILY_HOUR: "8"
+      # 可选：写入 m3u 头部 url-tvg 的值（留空则不写）
+      EPG_URL: ""
+    volumes:
+      - /mnt/docker-data/gx-iptv:/data

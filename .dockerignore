@@ -1,0 +1,9 @@
+.git
+.github
+upstream-workflows
+tools
+__pycache__
+*.pyc
+README.md
+UPSTREAM_VERSION
+docker-compose.yml
