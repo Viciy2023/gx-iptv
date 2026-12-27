@@ -45,7 +45,14 @@ def host_path(filename):
     return os.path.join(HOST_OUTPUT_DIR, filename)
 
 
+def cleanup_workdir():
+    """每次任务前后清理临时工作目录，保证容器内不残留中间产物或历史副本。"""
+    shutil.rmtree(WORK_DIR, ignore_errors=True)
+
+
 def prepare_workdir():
+    # 先彻底清空上次任务的工作目录，只放本轮所需脚本和最新缓存
+    cleanup_workdir()
     os.makedirs(WORK_DIR, exist_ok=True)
     os.makedirs(CACHE_DIR, exist_ok=True)
     for p in glob.glob(os.path.join(APP_SCRIPTS, "*.py")):
@@ -88,12 +95,21 @@ def run_py(script, args, timeout=480):
 
 
 def atomic_publish(src, dst_name):
+    """固定文件名覆盖写入（不生成任何日期/历史副本），失败时清理 .tmp。"""
     dst = os.path.join(OUTPUT_DIR, dst_name)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     tmp = dst + ".tmp"
-    shutil.copy2(src, tmp)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, dst)
+    try:
+        shutil.copy2(src, tmp)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dst)
+    except Exception:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
     return dst
 
 
@@ -206,7 +222,10 @@ def main():
     next_epg_ts = time.time() + EPG_INTERVAL_HOURS * 3600
 
     if RUN_ON_START or not os.path.exists(os.path.join(OUTPUT_DIR, "channels.m3u")):
-        update_channels()
+        try:
+            update_channels()
+        finally:
+            cleanup_workdir()
         last_channels_date = now_cst().strftime("%Y-%m-%d")
         next_epg_ts = time.time() + EPG_INTERVAL_HOURS * 3600
         log.info("下次 EPG 刷新预计时间: %s", datetime.fromtimestamp(next_epg_ts, CST).strftime("%Y-%m-%d %H:%M:%S"))
@@ -218,11 +237,17 @@ def main():
         # 每天 CHANNELS_DAILY_HOUR 点那一小时内触发一次频道表任务
         if now.hour == CHANNELS_DAILY_HOUR and last_channels_date != today:
             log.info("到达每日频道表更新时间（%02d:00 北京时间）", CHANNELS_DAILY_HOUR)
-            update_channels()
+            try:
+                update_channels()
+            finally:
+                cleanup_workdir()
             last_channels_date = today
             next_epg_ts = time.time() + EPG_INTERVAL_HOURS * 3600
         elif time.time() >= next_epg_ts:
-            update_epg_only()
+            try:
+                update_epg_only()
+            finally:
+                cleanup_workdir()
             next_epg_ts = time.time() + EPG_INTERVAL_HOURS * 3600
             log.info("下次 EPG 刷新预计时间: %s",
                      datetime.fromtimestamp(next_epg_ts, CST).strftime("%Y-%m-%d %H:%M:%S"))
