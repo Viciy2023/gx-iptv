@@ -32,7 +32,7 @@ CHANNELS_DAILY_HOUR = int(os.environ.get("CHANNELS_DAILY_HOUR", "8"))
 EPG_URL = os.environ.get("EPG_URL", "").strip()
 RUN_ON_START = os.environ.get("RUN_ON_START", "1") == "1"
 EXTRA_OUTPUT_DIR = os.environ.get("EXTRA_OUTPUT_DIR", "").strip()
-PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL", "") or "http://192.168.1.81:8899/gx-iptv").strip().rstrip("/")
 
 WORK_DIR = os.environ.get("WORK_DIR", "/tmp/gx-work")
 CACHE_DIR = os.path.join(OUTPUT_DIR, ".cache")
@@ -131,8 +131,6 @@ def atomic_publish(src, dst_name):
                         pass
                 raise
             log.info("已同步到 HTTP 目录（容器内）: %s", extra_dst)
-            if PUBLIC_BASE_URL:
-                log.info("播放器订阅链接（HTTP）: %s/%s", PUBLIC_BASE_URL, dst_name)
         except Exception as exc:
             log.warning("同步到 EXTRA_OUTPUT_DIR 失败（不影响主输出文件）: %s", exc)
     return dst
@@ -163,6 +161,8 @@ def log_result(title, ok, files, extra=""):
         else:
             log.info("文件未生成: %s（宿主机预期路径: %s）", f, host_path(os.path.basename(f)))
     log.info("下次任务时间将按调度间隔自动安排（北京时间当前 %s）", now_cst().strftime("%Y-%m-%d %H:%M:%S"))
+    log.info("M3U 频道表订阅链接: %s/channels.m3u", PUBLIC_BASE_URL)
+    log.info("EPG 节目单订阅链接: %s/epg.xml", PUBLIC_BASE_URL)
     log.info("=" * 64)
 
 
